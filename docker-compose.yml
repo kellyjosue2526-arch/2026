@@ -1,0 +1,58 @@
+# ============================================================
+# Docker Compose - Lost & Found MVP
+# Levanta: PostgreSQL + Backend (Express/Prisma) + Frontend (Vite)
+#
+# Uso:
+#   docker compose up --build
+#   Frontend -> http://localhost:5173
+#   Backend  -> http://localhost:4000
+# ============================================================
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lostfound
+      POSTGRES_PASSWORD: lostfound
+      POSTGRES_DB: lostfound
+    ports:
+      - "5432:5432"
+    volumes:
+      - lostfound_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U lostfound"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: "postgresql://lostfound:lostfound@db:5432/lostfound?schema=public"
+      JWT_SECRET: "cambia-este-secreto-en-produccion"
+      JWT_EXPIRES_IN: "7d"
+      PORT: 4000
+      CORS_ORIGIN: "http://localhost:5173"
+      QR_EXPIRATION_HOURS: 2
+    ports:
+      - "4000:4000"
+    volumes:
+      - lostfound_uploads:/app/src/uploads
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      VITE_API_URL: "http://localhost:4000"
+    ports:
+      - "5173:5173"
+
+volumes:
+  lostfound_db_data:
+  lostfound_uploads:

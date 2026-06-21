@@ -1,0 +1,162 @@
+// ============================================================
+// PRISMA SCHEMA - Lost & Found MVP
+// Base de datos: PostgreSQL
+// ============================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ItemStatus {
+  lost
+  found
+  matched
+  delivered
+}
+
+enum MatchStatus {
+  pending
+  accepted
+  rejected
+}
+
+model User {
+  id            String   @id @default(uuid())
+  name          String
+  firstName     String?  @map("first_name")
+  lastName      String?  @map("last_name")
+  email         String   @unique
+  phone         String?
+  phoneCountry  String?  @map("phone_country")
+  phoneCode     String?  @map("phone_code")
+  preferredLanguage String @default("es") @map("preferred_language")
+  passwordHash  String   @map("password_hash")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  items         Item[]
+  lostReports   LostReport[]
+  foundReports  FoundReport[]
+  messages      Message[]
+  deliveriesGiven    Delivery[] @relation("GiverDeliveries")
+  deliveriesReceived Delivery[] @relation("ReceiverDeliveries")
+
+  @@map("users")
+}
+
+model Item {
+  id          String     @id @default(uuid())
+  title       String
+  description String
+  category    String
+  imageUrl    String?    @map("image_url")
+  status      ItemStatus
+  createdBy   String     @map("created_by")
+  creator     User       @relation(fields: [createdBy], references: [id])
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  lostReport  LostReport?
+  foundReport FoundReport?
+  deliveries  Delivery[]
+
+  @@map("items")
+}
+
+model LostReport {
+  id                 String   @id @default(uuid())
+  itemId             String   @unique @map("item_id")
+  item               Item     @relation(fields: [itemId], references: [id])
+  userId             String   @map("user_id")
+  user               User     @relation(fields: [userId], references: [id])
+  approxLocationLat  Float    @map("approx_location_lat")
+  approxLocationLng  Float    @map("approx_location_lng")
+  approxDate         DateTime @map("approx_date")
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  matches MatchRecord[]
+
+  @@map("lost_reports")
+}
+
+model FoundReport {
+  id               String   @id @default(uuid())
+  itemId           String   @unique @map("item_id")
+  item             Item     @relation(fields: [itemId], references: [id])
+  userId           String   @map("user_id")
+  user             User     @relation(fields: [userId], references: [id])
+  foundLocationLat Float    @map("found_location_lat")
+  foundLocationLng Float    @map("found_location_lng")
+  foundDate        DateTime @map("found_date")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  matches MatchRecord[]
+
+  @@map("found_reports")
+}
+
+// Nota: el modelo se llama MatchRecord internamente (en BD: "matches")
+// para evitar colisiones con utilidades de JS/TS llamadas "Match".
+model MatchRecord {
+  id            String      @id @default(uuid())
+  lostReportId  String      @map("lost_report_id")
+  lostReport    LostReport  @relation(fields: [lostReportId], references: [id])
+  foundReportId String      @map("found_report_id")
+  foundReport   FoundReport @relation(fields: [foundReportId], references: [id])
+  matchScore    Float       @map("match_score")
+  status        MatchStatus @default(pending)
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+
+  chat Chat?
+
+  @@unique([lostReportId, foundReportId])
+  @@map("matches")
+}
+
+model Chat {
+  id        String      @id @default(uuid())
+  matchId   String      @unique @map("match_id")
+  match     MatchRecord @relation(fields: [matchId], references: [id])
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  messages Message[]
+
+  @@map("chats")
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  chatId    String   @map("chat_id")
+  chat      Chat     @relation(fields: [chatId], references: [id])
+  senderId  String   @map("sender_id")
+  sender    User     @relation(fields: [senderId], references: [id])
+  content   String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("messages")
+}
+
+model Delivery {
+  id                   String    @id @default(uuid())
+  itemId               String    @map("item_id")
+  item                 Item      @relation(fields: [itemId], references: [id])
+  giverId              String    @map("giver_id")
+  giver                User      @relation("GiverDeliveries", fields: [giverId], references: [id])
+  receiverId           String    @map("receiver_id")
+  receiver             User      @relation("ReceiverDeliveries", fields: [receiverId], references: [id])
+  deliveryLocationLat  Float?    @map("delivery_location_lat")
+  deliveryLocationLng  Float?    @map("delivery_location_lng")
+  deliveryTime         DateTime? @map("delivery_time")
+  qrToken              String    @unique @map("qr_token")
+  qrExpiresAt          DateTime  @map("qr_expires_at")
+  confirmed            Boolean   @default(false)
+  createdAt            DateTime  @default(now()) @map("created_at")
+
+  @@map("deliveries")
+}
